@@ -71,7 +71,7 @@ public class EmailServiceImpl implements EmailService {
             helper.setText(renderVerificationEmail(code, expireMinutes), true);
             mailSender.send(message);
             String messageId = message.getMessageID();
-            log.info("验证码邮件已提交至 SMTP 服务器，Message-ID={}", messageId);
+            log.info("验证码邮件已提交至 SMTP 服务器，Email={} Message-ID={}", email, messageId);
             return messageId;
         } catch (MailException | MessagingException | IOException e) {
             throw new EmailSendException("请稍后再试", e);
