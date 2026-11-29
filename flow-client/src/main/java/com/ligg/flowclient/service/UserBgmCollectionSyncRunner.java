@@ -1,5 +1,8 @@
 package com.ligg.flowclient.service;
 
+import com.ligg.common.exception.BangumiCollectionWriteDeferredException;
+import java.time.ZoneId;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.ligg.api.bangumiapi.BangumiClient;
@@ -80,6 +83,15 @@ public class UserBgmCollectionSyncRunner {
                     for (var item : items.selectRunnable(taskId, LocalDateTime.now())) {
                         try {
                             executor.execute(task, item);
+                        } catch (BangumiCollectionWriteDeferredException deferred) {
+                            tasks.requireBinding(task);
+                            items.update(null, new LambdaUpdateWrapper<CollectionSyncConflictEntity>()
+                                    .eq(CollectionSyncConflictEntity::getId, item.getId())
+                                    .notIn(CollectionSyncConflictEntity::getStatus,
+                                            CollectionSyncItemStatus.DONE, CollectionSyncItemStatus.CONFLICT)
+                                    .set(CollectionSyncConflictEntity::getNextRetryAt,
+                                            LocalDateTime.ofInstant(deferred.getRetryAt(), ZoneId.systemDefault())));
+                            break;
                         } catch (Exception e) {
                             tasks.requireBinding(task);
                             recordItemFailure(taskId, task, item, e);

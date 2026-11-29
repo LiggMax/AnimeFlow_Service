@@ -1,5 +1,9 @@
 package com.ligg.flowclient.service;
 
+import com.ligg.common.exception.BangumiCollectionWriteDeferredException;
+
+import java.time.ZoneId;
+
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.ligg.api.bangumiapi.BangumiClient;
@@ -109,6 +113,10 @@ public class CollectionUploadService {
             row.setComment(savedComment);
             if (row.getPendingPayload() == null) row.setPendingPayload(savedPayload);
             if (row.getRemoteBaseline() == null) row.setRemoteBaseline(savedBaseline);
+            if (e instanceof BangumiCollectionWriteDeferredException deferred) {
+                row.setNextRetryAt(LocalDateTime.ofInstant(deferred.getRetryAt(), ZoneId.systemDefault()));
+                return mark(row, CollectionRemoteSyncStatus.PENDING);
+            }
             int attempt = (row.getRetryCount() == null ? 0 : row.getRetryCount()) + 1;
             if (attempt >= MAX_ATTEMPTS) {
                 // 重试次数耗尽同样按终态收尾。
@@ -144,25 +152,22 @@ public class CollectionUploadService {
         return result(row);
     }
 
-    public CollectionUpdateVo retry(Long userId, int subjectId) {
-        return lock.execute(userId, subjectId, () -> {
-            var row = writer.find(userId, subjectId);
-            if (row == null) throw new IllegalArgumentException("收藏不存在");
-            // 冲突和账号绑定变化需要用户重新确认；重试不能覆盖这些状态。
-            if (CollectionRemoteSyncStatus.AUTH_REQUIRED == row.getRemoteSyncStatus()
-                    && sameBinding(row, tokens.findBangumiOauth(userId))) {
-                row.setRemoteSyncStatus(CollectionRemoteSyncStatus.PENDING);
-            }
-            return upload(row, true);
-        });
-    }
-
     @Scheduled(initialDelayString = "${anime-flow.collection-upload.initial-delay-ms:60000}",
             fixedDelayString = "${anime-flow.collection-upload.retry-delay-ms:60000}")
     public void retryPending() {
         for (var row : mapper.selectPendingUploads()) {
-            try { retry(row.getUserId(), row.getSubjectId()); }
-            catch (RuntimeException e) {
+            try {
+                lock.execute(row.getUserId(), row.getSubjectId(), () -> {
+                    var current = writer.find(row.getUserId(), row.getSubjectId());
+                    if (current == null) throw new IllegalArgumentException("收藏不存在");
+                    // 仅在账号绑定未变化时恢复等待授权的收藏。
+                    if (CollectionRemoteSyncStatus.AUTH_REQUIRED == current.getRemoteSyncStatus()
+                            && sameBinding(current, tokens.findBangumiOauth(row.getUserId()))) {
+                        current.setRemoteSyncStatus(CollectionRemoteSyncStatus.PENDING);
+                    }
+                    return upload(current, true);
+                });
+            } catch (RuntimeException e) {
                 log.debug("收藏上传留待下轮 subjectId={}", row.getSubjectId());
             }
         }

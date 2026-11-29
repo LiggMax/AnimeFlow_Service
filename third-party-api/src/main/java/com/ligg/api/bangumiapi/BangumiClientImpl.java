@@ -7,6 +7,7 @@ package com.ligg.api.bangumiapi;
 import com.ligg.api.config.WebClientConfig;
 import com.ligg.common.apipath.BangumiNextApiPath;
 import com.ligg.common.exception.BangumiResourceGoneException;
+import com.ligg.common.exception.BangumiCollectionWriteDeferredException;
 import com.ligg.common.exception.BangumiUpstreamException;
 import com.ligg.common.exception.LoginExpiredException;
 import com.ligg.common.thirdparty.bangumi.enums.SubjectBrowseSort;
@@ -31,6 +32,10 @@ import reactor.core.publisher.Mono;
 
 import java.net.SocketTimeoutException;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeoutException;
@@ -40,8 +45,13 @@ import java.util.concurrent.TimeoutException;
 @NullMarked
 public class BangumiClientImpl implements BangumiClient {
 
+    private static final Duration COLLECTION_WRITE_INTERVAL = Duration.ofSeconds(1);
+    private static final Duration COLLECTION_WRITE_COOLDOWN = Duration.ofSeconds(60);
+
     private final Duration requestTimeout;
     private final WebClient bangumiNextClient;
+    private long nextCollectionWriteNanos = System.nanoTime();
+    private Instant collectionWriteRetryAt = Instant.EPOCH;
 
     public BangumiClientImpl(
             @Qualifier(WebClientConfig.BANGUMI_NEXT_WEB_CLIENT) WebClient bangumiNextClient,
@@ -327,14 +337,53 @@ public class BangumiClientImpl implements BangumiClient {
     }
 
     @Override
-    public void updateCollection(String accessToken, Integer subjectId, UpdateCollectionBody body) {
+    public synchronized void updateCollection(String accessToken, Integer subjectId, UpdateCollectionBody body) {
+        if (Instant.now().isBefore(collectionWriteRetryAt)) {
+            throw new BangumiCollectionWriteDeferredException(collectionWriteRetryAt, null);
+        }
+        try {
+            long remaining = nextCollectionWriteNanos - System.nanoTime();
+            if (remaining > 0) Thread.sleep(Duration.ofNanos(remaining));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new BangumiCollectionWriteDeferredException(Instant.now().plusSeconds(1), e);
+        }
         log.info("更新条目收藏 subjectId={}", subjectId);
-        blockBangumi(bangumiNextClient.put()
-                .uri(BangumiNextApiPath.P1_COLLECTION_SUBJECTS + '/' + subjectId)
-                .headers(headers -> headers.setBearerAuth(accessToken))
-                .bodyValue(body)
-                .retrieve()
-                .toBodilessEntity());
+        nextCollectionWriteNanos = System.nanoTime() + COLLECTION_WRITE_INTERVAL.toNanos();
+        try {
+            blockBangumi(bangumiNextClient.put()
+                    .uri(BangumiNextApiPath.P1_COLLECTION_SUBJECTS + '/' + subjectId)
+                    .headers(headers -> headers.setBearerAuth(accessToken))
+                    .bodyValue(body)
+                    .retrieve()
+                    .toBodilessEntity());
+        } catch (BangumiUpstreamException e) {
+            if (!(e.getCause() instanceof WebClientResponseException response)
+                    || response.getStatusCode().value() != 429) {
+                throw e;
+            }
+            collectionWriteRetryAt = retryAt(response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER));
+            log.warn("Bangumi 收藏写入进入冷却 retryAt={}", collectionWriteRetryAt);
+            throw new BangumiCollectionWriteDeferredException(collectionWriteRetryAt, e);
+        }
+    }
+
+    private Instant retryAt(@Nullable String retryAfter) {
+        Instant now = Instant.now();
+        if (StringUtils.hasText(retryAfter)) {
+            String value = retryAfter.trim();
+            try {
+                return now.plusSeconds(Math.max(1, Integer.parseInt(value)));
+            } catch (NumberFormatException ignored) {
+                try {
+                    Instant deadline = ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
+                    if (deadline.isAfter(now)) return deadline;
+                } catch (DateTimeParseException invalidDate) {
+                    log.debug("Bangumi Retry-After 格式无效");
+                }
+            }
+        }
+        return now.plus(COLLECTION_WRITE_COOLDOWN);
     }
 
     private <T> T blockBangumi(Mono<T> mono) {
