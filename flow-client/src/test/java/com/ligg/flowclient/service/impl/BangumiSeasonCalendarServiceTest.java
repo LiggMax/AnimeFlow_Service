@@ -2,7 +2,6 @@ package com.ligg.flowclient.service.impl;
 
 import tools.jackson.databind.ObjectMapper;
 import com.ligg.common.model.CoverImages;
-import com.ligg.common.utils.BangumiSeasonUtils;
 import com.ligg.common.vo.bangumi.SeasonCalendarVo;
 import com.ligg.flowclient.mapper.BangumiEpisodeMapper;
 import com.ligg.flowclient.mapper.BangumiSubjectMapper;
@@ -25,15 +24,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mock;
 
 @ExtendWith(MockitoExtension.class)
 class BangumiSeasonCalendarServiceTest {
-
-    private static final LocalDate FIXED_NOW = LocalDate.of(2026, 7, 15);
 
     @Mock
     private BangumiEpisodeMapper episodeMapper;
@@ -59,18 +55,17 @@ class BangumiSeasonCalendarServiceTest {
         thursday.setFavorite("{\"done\": 12}");
         SeasonSubjectRow saturday = row(2, "2026-07-04", "星期六", 7.0);
         SeasonSubjectRow unknownWeekday = row(3, "2026-07-04", "", 6.0);
-        when(subjectMapper.selectSeasonSubjects(
-                eq(BangumiSeasonUtils.currentSeasonMonthPrefix(FIXED_NOW)), eq(2), eq(false)))
+        when(subjectMapper.selectSeasonSubjects("2026-07", 2, false))
                 .thenReturn(List.of(thursday, saturday, unknownWeekday));
-        LocalDate today = FIXED_NOW;
-        when(subjectMapper.selectSeasonEpisodes(eq(BangumiSeasonUtils.currentSeasonMonthPrefix(FIXED_NOW))))
+        LocalDate today = LocalDate.now();
+        when(subjectMapper.selectSeasonEpisodes("2026-07"))
                 .thenReturn(List.of(
                         episode(1, 1, today.minusDays(7).toString()),
                         episode(1, 2, today.plusDays(7).toString())));
         mockImage();
 
         BangumiServiceImpl service = service();
-        SeasonCalendarVo vo = service.getSeasonCalendar(false, FIXED_NOW);
+        SeasonCalendarVo vo = service.getSeasonCalendar(false, 2026, 7, true);
 
         assertEquals(2026, vo.getYear());
         assertEquals(7, vo.getMonth());
@@ -93,12 +88,11 @@ class BangumiSeasonCalendarServiceTest {
     @Test
     void multipleWeekdaysPutSubjectIntoEachDay() {
         SeasonSubjectRow row = row(4, "2026-07-03", "星期二、星期五", 7.5);
-        when(subjectMapper.selectSeasonSubjects(
-                eq(BangumiSeasonUtils.currentSeasonMonthPrefix(FIXED_NOW)), eq(2), eq(false)))
+        when(subjectMapper.selectSeasonSubjects("2026-07", 2, false))
                 .thenReturn(List.of(row));
         mockImage();
 
-        SeasonCalendarVo vo = service().getSeasonCalendar(false, FIXED_NOW);
+        SeasonCalendarVo vo = service().getSeasonCalendar(false, 2026, 7, true);
 
         assertEquals(1, vo.getDays().get("2").size());
         assertEquals(1, vo.getDays().get("5").size());
@@ -145,12 +139,11 @@ class BangumiSeasonCalendarServiceTest {
         fewerWatchers.setFavorite("{\"done\": 3}");
         SeasonSubjectRow moreWatchers = row(6, "2026-07-04", "星期六", 7.0);
         moreWatchers.setFavorite("{\"done\": 12}");
-        when(subjectMapper.selectSeasonSubjects(
-                eq(BangumiSeasonUtils.currentSeasonMonthPrefix(FIXED_NOW)), eq(2), eq(false)))
+        when(subjectMapper.selectSeasonSubjects("2026-07", 2, false))
                 .thenReturn(List.of(fewerWatchers, moreWatchers));
         mockImage();
 
-        SeasonCalendarVo vo = service().getSeasonCalendar(false, FIXED_NOW);
+        SeasonCalendarVo vo = service().getSeasonCalendar(false, 2026, 7, true);
 
         assertEquals(List.of(6, 5), vo.getDays().get("6").stream()
                 .map(entry -> entry.getSubject().getId()).toList());

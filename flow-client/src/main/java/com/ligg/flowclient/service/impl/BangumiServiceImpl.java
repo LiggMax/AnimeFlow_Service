@@ -808,16 +808,7 @@ public class BangumiServiceImpl implements BangumiService {
 
     @Override
     public SeasonCalendarVo getSeasonCalendar(boolean includeNsfw, int year, int month, boolean useImageCdn) {
-        return getSeasonCalendar(includeNsfw, year, month, LocalDate.now(), useImageCdn);
-    }
-
-    SeasonCalendarVo getSeasonCalendar(boolean includeNsfw, LocalDate now) {
-        return getSeasonCalendar(includeNsfw, now.getYear(),
-                BangumiSeasonUtils.startMonthOf(now.getMonthValue()), now, true);
-    }
-
-    private SeasonCalendarVo getSeasonCalendar(boolean includeNsfw, int year, int month, LocalDate today,
-                                               boolean useImageCdn) {
+        LocalDate today = LocalDate.now();
         String monthPrefix = BangumiSeasonUtils.seasonMonthPrefix(year, month);
         List<SeasonSubjectRow> rows = subjectMapper.selectSeasonSubjects(monthPrefix, 2, includeNsfw);
         if (rows == null) {
