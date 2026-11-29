@@ -55,7 +55,7 @@ class BangumiSeasonCalendarServiceTest {
         thursday.setFavorite("{\"done\": 12}");
         SeasonSubjectRow saturday = row(2, "2026-07-04", "星期六", 7.0);
         SeasonSubjectRow unknownWeekday = row(3, "2026-07-04", "", 6.0);
-        when(subjectMapper.selectSeasonSubjects("2026-07", 2, false))
+        when(subjectMapper.selectSeasonSubjects("2026-07", 2))
                 .thenReturn(List.of(thursday, saturday, unknownWeekday));
         LocalDate today = LocalDate.now();
         when(subjectMapper.selectSeasonEpisodes("2026-07"))
@@ -65,7 +65,7 @@ class BangumiSeasonCalendarServiceTest {
         mockImage();
 
         BangumiServiceImpl service = service();
-        SeasonCalendarVo vo = service.getSeasonCalendar(false, 2026, 7, true);
+        SeasonCalendarVo vo = service.getSeasonCalendar(2026, 7, true);
 
         assertEquals(2026, vo.getYear());
         assertEquals(7, vo.getMonth());
@@ -88,11 +88,11 @@ class BangumiSeasonCalendarServiceTest {
     @Test
     void multipleWeekdaysPutSubjectIntoEachDay() {
         SeasonSubjectRow row = row(4, "2026-07-03", "星期二、星期五", 7.5);
-        when(subjectMapper.selectSeasonSubjects("2026-07", 2, false))
+        when(subjectMapper.selectSeasonSubjects("2026-07", 2))
                 .thenReturn(List.of(row));
         mockImage();
 
-        SeasonCalendarVo vo = service().getSeasonCalendar(false, 2026, 7, true);
+        SeasonCalendarVo vo = service().getSeasonCalendar(2026, 7, true);
 
         assertEquals(1, vo.getDays().get("2").size());
         assertEquals(1, vo.getDays().get("5").size());
@@ -103,11 +103,11 @@ class BangumiSeasonCalendarServiceTest {
     @Test
     void loadsRequestedSeason() {
         SeasonSubjectRow row = row(7, "2025-10-01", "星期三", 8.5);
-        when(subjectMapper.selectSeasonSubjects("2025-10", 2, false)).thenReturn(List.of(row));
+        when(subjectMapper.selectSeasonSubjects("2025-10", 2)).thenReturn(List.of(row));
         when(subjectMapper.selectSeasonEpisodes("2025-10")).thenReturn(List.of());
         mockImage();
 
-        SeasonCalendarVo vo = service().getSeasonCalendar(false, 2025, 10, true);
+        SeasonCalendarVo vo = service().getSeasonCalendar(2025, 10, true);
 
         assertEquals(2025, vo.getYear());
         assertEquals(10, vo.getMonth());
@@ -118,7 +118,7 @@ class BangumiSeasonCalendarServiceTest {
     @Test
     void imageCdnCanBeDisabled() {
         SeasonSubjectRow row = row(7, "2025-10-01", "星期三", 8.5);
-        when(subjectMapper.selectSeasonSubjects("2025-10", 2, false)).thenReturn(List.of(row));
+        when(subjectMapper.selectSeasonSubjects("2025-10", 2)).thenReturn(List.of(row));
         when(imageBackfillService.resolve(any(), anyInt(), isNull())).thenAnswer(invocation -> {
             CoverImages images = new CoverImages();
             images.setLarge("https://example.com/cover.jpg");
@@ -126,10 +126,10 @@ class BangumiSeasonCalendarServiceTest {
         });
 
         BangumiServiceImpl service = service();
-        assertEquals("https://example.com/cover.jpg", service.getSeasonCalendar(false, 2025, 10, false)
+        assertEquals("https://example.com/cover.jpg", service.getSeasonCalendar(2025, 10, false)
                 .getDays().get("3").get(0).getSubject().getImages().getLarge());
         assertEquals("https://wsrv.nl/?url=https://example.com/cover.jpg",
-                service.getSeasonCalendar(false, 2025, 10, true)
+                service.getSeasonCalendar(2025, 10, true)
                         .getDays().get("3").get(0).getSubject().getImages().getLarge());
     }
 
@@ -139,11 +139,11 @@ class BangumiSeasonCalendarServiceTest {
         fewerWatchers.setFavorite("{\"done\": 3}");
         SeasonSubjectRow moreWatchers = row(6, "2026-07-04", "星期六", 7.0);
         moreWatchers.setFavorite("{\"done\": 12}");
-        when(subjectMapper.selectSeasonSubjects("2026-07", 2, false))
+        when(subjectMapper.selectSeasonSubjects("2026-07", 2))
                 .thenReturn(List.of(fewerWatchers, moreWatchers));
         mockImage();
 
-        SeasonCalendarVo vo = service().getSeasonCalendar(false, 2026, 7, true);
+        SeasonCalendarVo vo = service().getSeasonCalendar(2026, 7, true);
 
         assertEquals(List.of(6, 5), vo.getDays().get("6").stream()
                 .map(entry -> entry.getSubject().getId()).toList());

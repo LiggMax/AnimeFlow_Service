@@ -30,8 +30,7 @@ public interface BangumiSubjectMapper extends BaseMapper<BangumiSubjectEntity> {
                                                 @Param("offset") int offset);
 
     List<SeasonSubjectRow> selectSeasonSubjects(@Param("monthPrefix") String monthPrefix,
-                                                @Param("type") int type,
-                                                @Param("includeNsfw") boolean includeNsfw);
+                                                @Param("type") int type);
 
     List<SeasonEpisodeRow> selectSeasonEpisodes(@Param("monthPrefix") String monthPrefix);
 

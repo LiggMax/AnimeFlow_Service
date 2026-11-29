@@ -89,9 +89,7 @@
         where type = #{type}
           and date like concat(#{monthPrefix}, '%')
           and infobox like '%放送星期%'
-          <if test="!includeNsfw">
-              and nsfw = 0
-          </if>
+          and nsfw = 0
         order by date asc, id asc
     </select>
 

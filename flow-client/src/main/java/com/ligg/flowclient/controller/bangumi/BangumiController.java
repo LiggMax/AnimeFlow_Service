@@ -94,7 +94,7 @@ public class BangumiController {
                 Duration.ofSeconds(BangumiConstants.BANGUMI_SEASON_CALENDAR_CACHE_TTL_SECONDS),
                 "获取季番周表超时，请稍后重试",
                 "获取季番周表被中断",
-                () -> bangumiService.getSeasonCalendar(false, targetYear, targetMonth, useImageCdn),
+                () -> bangumiService.getSeasonCalendar(targetYear, targetMonth, useImageCdn),
                 () -> log.info("季番周表(命中缓存), cacheKey={}", cacheKey));
         return Result.success(ResponseCode.SUCCESS, vo);
     }

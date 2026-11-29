@@ -61,7 +61,7 @@ public interface BangumiService {
     SubjectsVo getRecommendedSubjects(Integer subjectId);
 
     /**
-     * 获取指定季度的新番周表。
+     * 获取指定季度的新番周表，仅包含非 NSFW 条目。
      */
-    SeasonCalendarVo getSeasonCalendar(boolean includeNsfw, int year, int month, boolean useImageCdn);
+    SeasonCalendarVo getSeasonCalendar(int year, int month, boolean useImageCdn);
 }
