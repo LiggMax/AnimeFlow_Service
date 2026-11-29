@@ -90,7 +90,7 @@ public class ImageBackfillService {
         if (!StringUtils.hasText(json)) return null;
         try {
             JsonNode node = objectMapper.readTree(json);
-            String value = node == null ? "" : node.path(FETCHED_AT).asText("");
+            String value = node == null ? "" : node.path(FETCHED_AT).asString("");
             return StringUtils.hasText(value) ? Instant.parse(value) : null;
         } catch (JacksonException | DateTimeParseException e) {
             return null;
