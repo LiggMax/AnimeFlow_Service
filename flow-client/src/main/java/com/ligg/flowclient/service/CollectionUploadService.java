@@ -25,7 +25,9 @@ import org.springframework.util.StringUtils;
 import java.time.LocalDateTime;
 import java.util.Objects;
 
-/** 收藏记录在第一阶段充当持久化的合并式发件箱。 */
+/**
+ * 收藏记录在第一阶段充当持久化的合并式发件箱。
+ */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -38,10 +40,14 @@ public class CollectionUploadService {
     private final BangumiClient client;
     private final ObjectMapper json;
 
-    /** 远端上传连续失败上限，达到后终止重试。 */
+    /**
+     * 远端上传连续失败上限，达到后终止重试。
+     */
     private static final int MAX_ATTEMPTS = 5;
 
-    /** 必须在与本地编辑相同的条目级锁下执行。 */
+    /**
+     * 必须在与本地编辑相同的条目级锁下执行。
+     */
     public CollectionUpdateVo upload(UserBgmCollectionEntity row) {
         return upload(row, false);
     }
@@ -65,7 +71,7 @@ public class CollectionUploadService {
             var detail = oauthExecutor.execute(oauth, token -> client.getSubject(row.getSubjectId(), token));
             var current = remoteFields(detail);
             if (detail.getInterest() == null && body.getType() == null) body.setType(row.getType());
-            boolean needsUpload = !matches(body, current);
+            boolean needsUpload = matches(body, current);
             // 如果在记录远端基线前崩溃，就无法证明当前远端值是旧数据。
             if (recovered && row.getRemoteBaseline() == null && detail.getInterest() != null
                     && needsUpload) return mark(row, CollectionRemoteSyncStatus.CONFLICT);
@@ -76,8 +82,8 @@ public class CollectionUploadService {
             row.setPendingPayload(writer.writeJson(body));
             if (row.getRemoteBaseline() == null) {
                 row.setRemoteBaseline(writer.writeJson(current));
-            // 在发起 HTTP 请求前提交远端基线，重试时才能检测期间发生的远端编辑。
-            persist(row);
+                // 在发起 HTTP 请求前提交远端基线，重试时才能检测期间发生的远端编辑。
+                persist(row);
             }
             savedBaseline = row.getRemoteBaseline();
             if (!sameBinding(row, tokens.findBangumiOauth(row.getUserId())))
@@ -91,7 +97,7 @@ public class CollectionUploadService {
             }
             if (!sameBinding(row, tokens.findBangumiOauth(row.getUserId())))
                 return mark(row, CollectionRemoteSyncStatus.AUTH_REQUIRED);
-            if (detail.getInterest() == null || !matches(body, remoteFields(detail))) {
+            if (detail.getInterest() == null || matches(body, remoteFields(detail))) {
                 return mark(row, CollectionRemoteSyncStatus.CONFLICT);
             }
             if (body.getComment() != null) row.setComment(detail.getInterest().getComment());
@@ -126,10 +132,11 @@ public class CollectionUploadService {
             log.warn("收藏上传待重试 userId={} subjectId={} attempt={} error={}",
                     row.getUserId(), row.getSubjectId(), attempt, e.getClass().getSimpleName());
             row.setRetryCount(attempt);
-            row.setNextRetryAt(LocalDateTime.now().plusSeconds(Math.min(3600, 30L << Math.min(attempt, 7))));
+            row.setNextRetryAt(LocalDateTime.now().plusSeconds(Math.min(3600, 30L << attempt)));
             row.setRemoteSyncStatus(CollectionRemoteSyncStatus.PENDING);
-            try { persist(row); }
-            catch (RuntimeException storeError) {
+            try {
+                persist(row);
+            } catch (RuntimeException storeError) {
                 log.warn("收藏上传状态暂未回写 subjectId={}", row.getSubjectId());
             }
             return result(row);
@@ -211,16 +218,15 @@ public class CollectionUploadService {
     private boolean matches(UpdateCollectionBody expected, UpdateCollectionBody actual) {
         JsonNode expectedJson = json.valueToTree(expected), actualJson = json.valueToTree(actual);
         for (var field : expectedJson.properties()) {
-            if (CollectionFieldComparison.matchesWriteResult(field.getKey(), field.getValue(), actualJson.get(field.getKey()))) return false;
+            if (CollectionFieldComparison.matchesWriteResult(field.getKey(), field.getValue(), actualJson.get(field.getKey())))
+                return true;
         }
-        return true;
+        return false;
     }
 
     private boolean sameEditedFields(UpdateCollectionBody edits, UpdateCollectionBody before, UpdateCollectionBody now) {
         JsonNode editJson = json.valueToTree(edits), beforeJson = json.valueToTree(before), nowJson = json.valueToTree(now);
-        var fields = editJson.propertyNames().iterator();
-        while (fields.hasNext()) {
-            String name = fields.next();
+        for (String name : editJson.propertyNames()) {
             if (!CollectionFieldComparison.same(name, beforeJson.get(name), nowJson.get(name))) return false;
         }
         return true;
