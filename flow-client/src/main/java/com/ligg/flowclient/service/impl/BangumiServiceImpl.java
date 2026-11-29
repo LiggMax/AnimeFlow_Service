@@ -54,6 +54,7 @@ import com.ligg.flowclient.service.*;
 import com.ligg.flowclient.service.EpisodeCoverBackfillService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.BeanUtils;
 import org.springframework.util.StringUtils;
@@ -468,7 +469,7 @@ public class BangumiServiceImpl implements BangumiService {
     }
 
     @Override
-    public SubjectsDto searchSubjects(SearchSubjectsBody body, int limit, int offset, Long userId, boolean useImageCdn) {
+    public SubjectsDto searchSubjects(SearchSubjectsBody body, int limit, int offset, @Nullable Long userId, boolean useImageCdn) {
         SubjectsDto dto = new SubjectsDto();
         if (body == null || !StringUtils.hasText(body.getKeyword()) || limit <= 0) {
             dto.setData(Collections.emptyList());
@@ -480,6 +481,10 @@ public class BangumiServiceImpl implements BangumiService {
         LocalSearchCriteria criteria = toLocalSearchCriteria(body);
         int normalizedLimit = Math.min(limit, 100);
         int normalizedOffset = Math.max(offset, 0);
+        UserOauthEntity oauth = userId == null ? null : bangumiOAuthTokenService.findBangumiBinding(userId);
+        boolean allowNsfw = oauth != null && Integer.valueOf(1).equals(oauth.getStatus());
+        String bangumiToken = allowNsfw && StringUtils.hasText(oauth.getAccessToken())
+                ? oauth.getAccessToken() : null;
 
         Integer total = subjectMapper.countLocalSearchSubjects(
                 keyword.raw(),
@@ -488,7 +493,7 @@ public class BangumiServiceImpl implements BangumiService {
                 keyword.anchored(),
                 criteria.exactSubjectId(),
                 criteria.types(),
-                userId,
+                allowNsfw,
                 criteria.tags(),
                 criteria.metaTags(),
                 criteria.minYear(),
@@ -510,7 +515,7 @@ public class BangumiServiceImpl implements BangumiService {
                 keyword.anchored(),
                 criteria.exactSubjectId(),
                 criteria.types(),
-                userId,
+                allowNsfw,
                 criteria.tags(),
                 criteria.metaTags(),
                 criteria.minYear(),
@@ -523,7 +528,7 @@ public class BangumiServiceImpl implements BangumiService {
                 normalizedLimit,
                 normalizedOffset);
         dto.setData(rows == null ? Collections.emptyList()
-                : rows.stream().map(row -> toSearchSubject(row, useImageCdn)).toList());
+                : rows.stream().map(row -> toSearchSubject(row, bangumiToken, useImageCdn)).toList());
         dto.setTotal(total);
         return dto;
     }
@@ -556,7 +561,7 @@ public class BangumiServiceImpl implements BangumiService {
                 sort);
     }
 
-    private BangumiSubject toSearchSubject(SubjectSearchRow row, boolean useImageCdn) {
+    private BangumiSubject toSearchSubject(SubjectSearchRow row, String bangumiToken, boolean useImageCdn) {
         BangumiSubject subject = new BangumiSubject();
         subject.setId(row.getId());
         subject.setName(row.getName());
@@ -573,7 +578,7 @@ public class BangumiServiceImpl implements BangumiService {
         rating.setTotal(rating.getCount().stream().mapToInt(Integer::intValue).sum());
         subject.setRating(rating);
 
-        CoverImages images = imageBackfillService.resolve(row.getImages(), row.getId(), row.getAccessToken());
+        CoverImages images = imageBackfillService.resolve(row.getImages(), row.getId(), bangumiToken);
         if (useImageCdn) {
             Utils.applyWsrvCdnInPlace(images);
         }

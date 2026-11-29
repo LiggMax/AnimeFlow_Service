@@ -3,6 +3,8 @@ package com.ligg.flowclient.service;
 import com.ligg.common.thirdparty.bangumi.request.SearchSubjectsBody;
 import com.ligg.common.thirdparty.bangumi.enums.SubjectBrowseSort;
 import com.ligg.common.thirdparty.bangumi.response.SubjectEpisodesDto;
+import org.jspecify.annotations.Nullable;
+
 import java.util.List;
 import com.ligg.common.thirdparty.bangumi.response.SubjectsDto;
 import com.ligg.common.vo.bangumi.SearchSuggestionsVo;
@@ -46,7 +48,7 @@ public interface BangumiService {
      * 搜索条目。请求参数兼容 Bangumi 搜索 API，实际读取本地搜索索引。
      *
      */
-    SubjectsDto searchSubjects(SearchSubjectsBody body, int limit, int offset, Long userId, boolean useImageCdn);
+    SubjectsDto searchSubjects(SearchSubjectsBody body, int limit, int offset, @Nullable Long userId, boolean useImageCdn);
 
     /**
      * 获取关联条目
