@@ -62,11 +62,8 @@ public class CollectionUploadService {
         String savedBaseline = row.getRemoteBaseline();
         String savedComment = row.getComment();
         try {
-            var oauth = tokens.findBangumiOauth(row.getUserId());
+            var oauth = tokens.findBangumiBinding(row.getUserId());
             if (!sameBinding(row, oauth)) return mark(row, CollectionRemoteSyncStatus.AUTH_REQUIRED);
-            // 上传必须携带用户绑定令牌：缺失说明授权已失效，等用户重新授权而不是按匿名请求继续。
-            if (!StringUtils.hasText(oauth.getAccessToken()))
-                return mark(row, CollectionRemoteSyncStatus.AUTH_REQUIRED);
             var body = writer.readPayload(row.getPendingPayload());
             var detail = oauthExecutor.execute(oauth, token -> client.getSubject(row.getSubjectId(), token));
             var current = remoteFields(detail);
@@ -86,7 +83,7 @@ public class CollectionUploadService {
                 persist(row);
             }
             savedBaseline = row.getRemoteBaseline();
-            if (!sameBinding(row, tokens.findBangumiOauth(row.getUserId())))
+            if (!sameBinding(row, tokens.findBangumiBinding(row.getUserId())))
                 return mark(row, CollectionRemoteSyncStatus.AUTH_REQUIRED);
             if (needsUpload) {
                 oauthExecutor.execute(oauth, token -> {
@@ -95,7 +92,7 @@ public class CollectionUploadService {
                 });
                 detail = oauthExecutor.execute(oauth, token -> client.getSubject(row.getSubjectId(), token));
             }
-            if (!sameBinding(row, tokens.findBangumiOauth(row.getUserId())))
+            if (!sameBinding(row, tokens.findBangumiBinding(row.getUserId())))
                 return mark(row, CollectionRemoteSyncStatus.AUTH_REQUIRED);
             if (detail.getInterest() == null || matches(body, remoteFields(detail))) {
                 return mark(row, CollectionRemoteSyncStatus.CONFLICT);
@@ -169,7 +166,7 @@ public class CollectionUploadService {
                     if (current == null) throw new IllegalArgumentException("收藏不存在");
                     // 仅在账号绑定未变化时恢复等待授权的收藏。
                     if (CollectionRemoteSyncStatus.AUTH_REQUIRED == current.getRemoteSyncStatus()
-                            && sameBinding(current, tokens.findBangumiOauth(row.getUserId()))) {
+                            && sameBinding(current, tokens.findBangumiBinding(row.getUserId()))) {
                         current.setRemoteSyncStatus(CollectionRemoteSyncStatus.PENDING);
                     }
                     return upload(current, true);
@@ -181,7 +178,7 @@ public class CollectionUploadService {
     }
 
     private boolean sameBinding(UserBgmCollectionEntity row, UserOauthEntity oauth) {
-        return oauth != null && row.getSyncOauthId() != null
+        return oauth != null && StringUtils.hasText(oauth.getAccessToken()) && row.getSyncOauthId() != null
                 && Objects.equals(row.getSyncOauthId(), oauth.getId())
                 && Objects.equals(row.getBgmAccountUid(), oauth.getPlatformUid());
     }

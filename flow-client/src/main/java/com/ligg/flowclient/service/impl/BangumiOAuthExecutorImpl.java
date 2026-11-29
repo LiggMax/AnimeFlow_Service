@@ -7,6 +7,7 @@ import com.ligg.flowclient.service.BangumiOAuthExecutor;
 import com.ligg.flowclient.service.BangumiOAuthTokenService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.util.function.Function;
 
@@ -34,7 +35,10 @@ public class BangumiOAuthExecutorImpl implements BangumiOAuthExecutor {
 
     @Override
     public <T> T execute(Long userId, Function<String, T> apiCall) {
-        UserOauthEntity oauth = bangumiOAuthTokenService.requireBangumiOauth(userId);
+        UserOauthEntity oauth = bangumiOAuthTokenService.findBangumiBinding(userId);
+        if (oauth == null || !StringUtils.hasText(oauth.getAccessToken())) {
+            throw new IllegalArgumentException("未绑定 Bangumi 账号");
+        }
         return execute(oauth, apiCall);
     }
 }

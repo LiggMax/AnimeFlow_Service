@@ -89,8 +89,9 @@ public class UserBgmCollectionServiceImpl implements UserBgmCollectionService {
     public CollectionUpdateVo updateCollection(
             Long userId, int subjectId, UpdateUserCollectionDto dto) {
         return collectionWriteLock.execute(userId, subjectId, () -> {
-            var oauth = bangumiOAuthTokenService.findBangumiOauth(userId);
-            var row = localCollectionWriter.save(userId, subjectId, dto, oauth);
+            var oauth = bangumiOAuthTokenService.findBangumiBinding(userId);
+            var row = localCollectionWriter.save(userId, subjectId, dto,
+                    oauth != null && StringUtils.hasText(oauth.getAccessToken()) ? oauth : null);
             return collectionUploadService.upload(row);
         });
     }

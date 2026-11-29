@@ -316,7 +316,7 @@ public class BangumiServiceImpl implements BangumiService {
         // 封面图片
         String accessToken = null;
         if (userId > 0) {
-            UserOauthEntity oauth = bangumiOAuthTokenService.findBangumiOauth(userId);
+            UserOauthEntity oauth = bangumiOAuthTokenService.findBangumiBinding(userId);
             if (oauth != null && StringUtils.hasText(oauth.getAccessToken())) {
                 accessToken = oauth.getAccessToken();
             }

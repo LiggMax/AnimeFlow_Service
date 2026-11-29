@@ -72,7 +72,7 @@ class CollectionSyncTaskServiceTest {
         when(items.selectList(any())).thenReturn(List.of(conflict, failed)).thenReturn(List.of());
         when(tasks.selectById(1L)).thenReturn(task(1L, BgmCollectionSyncStatus.WAITING_CONFLICT));
         when(tasks.selectById(2L)).thenReturn(task(2L, BgmCollectionSyncStatus.SUCCESS));
-        when(tokens.findBangumiOauth(10L)).thenReturn(oauthWithToken());
+        when(tokens.findBangumiBinding(10L)).thenReturn(oauthWithToken());
 
         service.dismissItemsForCancelledSubject(10L, 42);
 
@@ -92,7 +92,7 @@ class CollectionSyncTaskServiceTest {
     void requireBindingRejectsMissingAccessTokenWithoutCancellingTask() {
         var task = task(1L, BgmCollectionSyncStatus.RUNNING);
         // 绑定记录存在但没有令牌：属于需要重新授权，不是“可以匿名继续”。
-        when(tokens.findBangumiOauth(10L)).thenReturn(oauth());
+        when(tokens.findBangumiBinding(10L)).thenReturn(oauth());
 
         assertThrows(com.ligg.common.exception.BangumiAuthorizationException.class,
                 () -> service.requireBinding(task));
@@ -104,7 +104,7 @@ class CollectionSyncTaskServiceTest {
         var task = task(1L, BgmCollectionSyncStatus.RUNNING);
         var bound = oauth();
         bound.setAccessToken("user-bound-token");
-        when(tokens.findBangumiOauth(10L)).thenReturn(bound);
+        when(tokens.findBangumiBinding(10L)).thenReturn(bound);
 
         assertSame(bound, service.requireBinding(task));
     }

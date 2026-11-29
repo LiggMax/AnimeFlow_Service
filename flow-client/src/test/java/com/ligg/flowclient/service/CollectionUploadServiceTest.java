@@ -40,7 +40,7 @@ class CollectionUploadServiceTest {
         row.setPendingPayload("{\"type\":3}"); row.setSyncOauthId(20L); row.setBgmAccountUid(30L);
         var oauth = new UserOauthEntity();
         oauth.setId(20L); oauth.setPlatformUid(30L); oauth.setAccessToken("test-token");
-        when(tokens.findBangumiOauth(10L)).thenReturn(oauth);
+        when(tokens.findBangumiBinding(10L)).thenReturn(oauth);
         when(mapper.updateRemoteState(any())).thenReturn(1);
         when(executor.execute(any(UserOauthEntity.class), any(Function.class)))
                 .thenAnswer(invocation -> ((Function<String, ?>) invocation.getArgument(1)).apply("test-token"));
@@ -143,7 +143,7 @@ class CollectionUploadServiceTest {
     void changedBindingAndExpiredAuthorizationPreserveLocalData() {
         var newBinding = new UserOauthEntity();
         newBinding.setId(99L); newBinding.setPlatformUid(30L);
-        when(tokens.findBangumiOauth(10L)).thenReturn(newBinding);
+        when(tokens.findBangumiBinding(10L)).thenReturn(newBinding);
         assertEquals(CollectionRemoteSyncStatus.AUTH_REQUIRED, service.upload(row).remoteSyncStatus());
         verifyNoInteractions(client);
         assertNotNull(row.getPendingPayload());
@@ -180,7 +180,7 @@ class CollectionUploadServiceTest {
     void missingAccessTokenRequiresReauthorizationWithoutUpstreamCall() {
         var noToken = new UserOauthEntity();
         noToken.setId(20L); noToken.setPlatformUid(30L);
-        when(tokens.findBangumiOauth(10L)).thenReturn(noToken);
+        when(tokens.findBangumiBinding(10L)).thenReturn(noToken);
         assertEquals(CollectionRemoteSyncStatus.AUTH_REQUIRED, service.upload(row).remoteSyncStatus());
         verifyNoInteractions(client);
         assertNotNull(row.getPendingPayload());

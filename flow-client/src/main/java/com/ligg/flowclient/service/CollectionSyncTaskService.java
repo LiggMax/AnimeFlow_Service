@@ -43,7 +43,10 @@ public class CollectionSyncTaskService {
         if (requestId == null || requestId.isBlank() || requestId.length() > 80)
             throw new IllegalArgumentException("requestId 无效");
         return locks.execute(userId, -2, () -> {
-            UserOauthEntity oauth = tokens.requireBangumiOauth(userId);
+            UserOauthEntity oauth = tokens.findBangumiBinding(userId);
+            if (oauth == null || !StringUtils.hasText(oauth.getAccessToken())) {
+                throw new IllegalArgumentException("未绑定 Bangumi 账号");
+            }
             var previous = tasks.selectRequest(userId, requestId);
             if (previous != null) return previous;
             var active = tasks.selectActive(userId);
@@ -88,8 +91,8 @@ public class CollectionSyncTaskService {
         if (BgmCollectionSyncStatus.CANCELLED == task.getStatus()) {
             throw new IllegalArgumentException(CollectionSyncTaskErrorCode.SYNC_BINDING_CHANGED.toString());
         }
-        var oauth = tokens.findBangumiOauth(task.getUserId());
-        if (!sameBinding(task, oauth)) {
+        var oauth = tokens.findBangumiBinding(task.getUserId());
+        if (oauth == null || !sameBinding(task, oauth)) {
             cancel(task);
             throw new IllegalArgumentException(CollectionSyncTaskErrorCode.SYNC_BINDING_CHANGED.toString());
         }
@@ -172,7 +175,7 @@ public class CollectionSyncTaskService {
             if (task == null || task.getStatus().isTerminal()) {
                 continue;
             }
-            if (!sameBinding(task, tokens.findBangumiOauth(task.getUserId()))) {
+            if (!sameBinding(task, tokens.findBangumiBinding(task.getUserId()))) {
                 // 绑定已变化时按既有规则取消任务；删除收藏本身不应因此失败。
                 cancel(task);
                 continue;
@@ -240,7 +243,7 @@ public class CollectionSyncTaskService {
 
     public UserBgmCollectionSyncStatusVo status(Long userId) {
         var task = tasks.selectActive(userId);
-        if (task != null && !sameBinding(task,tokens.findBangumiOauth(userId))) cancel(task);
+        if (task != null && !sameBinding(task,tokens.findBangumiBinding(userId))) cancel(task);
         if (task == null) task = tasks.selectLatest(userId);
         if (task != null) return toStatus(task);
         var vo = new UserBgmCollectionSyncStatusVo();

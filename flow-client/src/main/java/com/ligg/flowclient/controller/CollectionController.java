@@ -27,6 +27,7 @@ import com.ligg.flowclient.service.UserBgmCollectionSyncService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.util.StringUtils;
 
 @RequiredArgsConstructor
 @RestController
@@ -61,8 +62,9 @@ public class CollectionController {
             @RequestParam(defaultValue = "20") int limit,
             @RequestParam(defaultValue = "0") int offset) {
         Long userId = jwtTokenService.validateAccessToken(flowAccessToken);
-        UserOauthEntity bangumiOauth = bangumiOAuthTokenService.findBangumiOauth(userId);
-        String bangumiAccessToken = bangumiOauth != null ? bangumiOauth.getAccessToken() : null;
+        UserOauthEntity bangumiOauth = bangumiOAuthTokenService.findBangumiBinding(userId);
+        String bangumiAccessToken = bangumiOauth != null && StringUtils.hasText(bangumiOauth.getAccessToken())
+                ? bangumiOauth.getAccessToken() : null;
         UserCollectionsVo vo = userBgmCollectionService.listMyCollections(
                 bangumiAccessToken, userId, subjectType, type, keyword, sort, limit, offset);
         return Result.success(ResponseCode.SUCCESS, vo);

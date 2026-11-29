@@ -318,7 +318,8 @@ public class SubjectsController {
         }
         try {
             Long userId = jwtTokenService.validateAccessToken(flowAccessToken);
-            return bangumiOAuthTokenService.findBangumiOauth(userId);
+            UserOauthEntity oauth = bangumiOAuthTokenService.findBangumiBinding(userId);
+            return oauth != null && StringUtils.hasText(oauth.getAccessToken()) ? oauth : null;
         } catch (LoginExpiredException ignored) {
             // token 无效或未绑定 Bangumi，回退公开访问
         }

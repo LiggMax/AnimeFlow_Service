@@ -132,8 +132,7 @@ class CollectionPersistenceMySqlTest {
         binding.setPlatformUid(60L);
         binding.setAccessToken("test");
         var tokens = mock(BangumiOAuthTokenService.class);
-        when(tokens.requireBangumiOauth(10L)).thenReturn(binding);
-        when(tokens.findBangumiOauth(10L)).thenReturn(binding);
+        when(tokens.findBangumiBinding(10L)).thenReturn(binding);
         var oauth = mock(BangumiOAuthExecutor.class);
         when(oauth.execute(eq(binding), any())).thenAnswer(invocation ->
                 ((java.util.function.Function<String, ?>) invocation.getArgument(1)).apply("test"));
@@ -230,7 +229,7 @@ class CollectionPersistenceMySqlTest {
         binding.setAccessToken("test");
         jdbc.update("UPDATE user_bgm_collection_sync_task SET oauth_id=50,bgm_account_uid=60 WHERE id=106");
         var tokens = mock(BangumiOAuthTokenService.class);
-        when(tokens.findBangumiOauth(106L)).thenReturn(binding);
+        when(tokens.findBangumiBinding(106L)).thenReturn(binding);
         var lock = new CollectionWriteLock(dataSource);
         var tasks = new CollectionSyncTaskService(syncTasks, syncItems, lock, tokens, mock(CollectionSyncEvents.class));
         tasks.finishPass(syncTasks.selectById(106L));
@@ -245,7 +244,7 @@ class CollectionPersistenceMySqlTest {
         binding.setId(50L);
         binding.setPlatformUid(60L);
         var tokens = mock(BangumiOAuthTokenService.class);
-        when(tokens.findBangumiOauth(anyLong())).thenReturn(binding);
+        when(tokens.findBangumiBinding(anyLong())).thenReturn(binding);
         var lock = new CollectionWriteLock(dataSource);
         var tasks = new CollectionSyncTaskService(syncTasks, syncItems, lock, tokens, mock(CollectionSyncEvents.class));
         var executor = mock(CollectionSyncItemExecutor.class);
@@ -276,8 +275,7 @@ class CollectionPersistenceMySqlTest {
         var oauth = new UserOauthEntity(); oauth.setId(50L); oauth.setPlatformUid(60L);
         oauth.setAccessToken("test");
         var tokens = org.mockito.Mockito.mock(BangumiOAuthTokenService.class);
-        org.mockito.Mockito.when(tokens.requireBangumiOauth(10L)).thenReturn(oauth);
-        org.mockito.Mockito.when(tokens.findBangumiOauth(10L)).thenReturn(oauth);
+        org.mockito.Mockito.when(tokens.findBangumiBinding(10L)).thenReturn(oauth);
         var lock = new CollectionWriteLock(dataSource);
         var tasks = new CollectionSyncTaskService(syncTasks,syncItems,lock,tokens, org.mockito.Mockito.mock(CollectionSyncEvents.class));
         var task = tasks.createOrGet(10L,2,"request-1");
@@ -526,7 +524,7 @@ class CollectionPersistenceMySqlTest {
         var client = org.mockito.Mockito.mock(com.ligg.api.bangumiapi.BangumiClient.class);
         var oauth = new UserOauthEntity(); oauth.setId(5L); oauth.setPlatformUid(6L);
         oauth.setAccessToken("test");
-        org.mockito.Mockito.when(tokens.findBangumiOauth(10L)).thenReturn(oauth);
+        org.mockito.Mockito.when(tokens.findBangumiBinding(10L)).thenReturn(oauth);
         org.mockito.Mockito.when(executor.execute(org.mockito.ArgumentMatchers.any(UserOauthEntity.class),
                         org.mockito.ArgumentMatchers.any(java.util.function.Function.class)))
                 .thenAnswer(invocation -> ((java.util.function.Function<String, ?>) invocation.getArgument(1)).apply("test"));
