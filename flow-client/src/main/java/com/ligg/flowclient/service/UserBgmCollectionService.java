@@ -9,10 +9,10 @@ public interface UserBgmCollectionService {
 
     /**
      * 查询当前登录用户的本地收藏列表。
-     * accessToken 可能为null
+     * bangumiAccessToken 可能为null
      */
     UserCollectionsVo listMyCollections(
-            String accessToken,
+            String bangumiAccessToken,
             long userId,
             int subjectType,
             int type,

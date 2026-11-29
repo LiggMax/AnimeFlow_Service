@@ -50,7 +50,7 @@ public class UserBgmCollectionServiceImpl implements UserBgmCollectionService {
 
     @Override
     public UserCollectionsVo listMyCollections(
-            String accessToken,
+            String bangumiAccessToken,
             long userId,
             int subjectType,
             int type,
@@ -78,7 +78,7 @@ public class UserBgmCollectionServiceImpl implements UserBgmCollectionService {
 
         List<UserCollectionsDto.Item> items = new ArrayList<>(rows.size());
         for (UserBgmCollectionRow row : rows) {
-            items.add(toItem(row, accessToken));
+            items.add(toItem(row, bangumiAccessToken));
         }
 
         vo.setData(items);
@@ -105,11 +105,10 @@ public class UserBgmCollectionServiceImpl implements UserBgmCollectionService {
         });
     }
 
-    private UserCollectionsDto.Item toItem(UserBgmCollectionRow row, String accessToken) {
+    private UserCollectionsDto.Item toItem(UserBgmCollectionRow row, String bangumiAccessToken) {
         UserCollectionsDto.Item item = new UserCollectionsDto.Item();
-        CoverImages images = imageBackfillService.resolve(row.getImages(), row.getSubjectId(), accessToken);
+        CoverImages images = imageBackfillService.resolve(row.getImages(), row.getSubjectId(), bangumiAccessToken);
         Utils.applyWsrvCdnInPlace(images);
-
         item.setId(row.getSubjectId());
         item.setInterest(toInterest(row));
         item.setName(StringUtils.hasText(row.getName()) ? row.getName() : "");
