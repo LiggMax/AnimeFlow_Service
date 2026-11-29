@@ -11,8 +11,7 @@ import java.util.List;
 public class CollectionConflictResolveDto {
     private String requestId;
     @NotEmpty
-    @Valid
-    private List<Item> items;
+    private List<@Valid Item> items;
 
     @Data
     public static class Item {
