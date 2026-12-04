@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import tools.jackson.databind.ObjectMapper;
 import com.ligg.api.bangumiapi.BangumiClient;
 import com.ligg.common.entity.*;
+import com.ligg.common.exception.BangumiResourceGoneException;
 import com.ligg.common.statuenum.BgmCollectionSyncStatus;
 import com.ligg.common.statuenum.CollectionSyncItemStatus;
 import com.ligg.common.statuenum.CollectionSyncOperation;
@@ -104,6 +105,49 @@ class CollectionSyncItemExecutorTest {
         assertEquals(CollectionSyncOperation.UNCHANGED,item.getOperation());
         verify(collections,never()).insert(any(UserBgmCollectionEntity.class));
         verifyNoInteractions(client);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {404, 410})
+    void unavailableSubjectDetailSkipsItemAndPreservesLocalCollection(int status) {
+        row.setPendingPayload("{\"type\":3}");
+        when(client.getSubject(42, "token"))
+                .thenThrow(new BangumiResourceGoneException(status, "subject unavailable", null));
+
+        service.execute(task, item);
+
+        assertEquals(CollectionSyncItemStatus.DONE, item.getStatus());
+        assertEquals(CollectionSyncOperation.UNCHANGED, item.getOperation());
+        assertEquals(CollectionSyncFailurePolicy.SUBJECT_GONE, item.getErrorCode());
+        assertEquals(3, row.getType());
+        assertEquals("{\"type\":3}", row.getPendingPayload());
+        verify(items).update(isNull(), any());
+        verify(collections).selectOne(any());
+        verifyNoMoreInteractions(collections);
+        verify(client, never()).updateCollection(anyString(), anyInt(), any());
+    }
+
+    @Test void missingCollectionWriteStillPropagatesFailure() {
+        remote.setInterest(null);
+        var failure = new BangumiResourceGoneException(404, "collection write unavailable", null);
+        doThrow(failure).when(client).updateCollection(eq("token"), eq(42), any());
+
+        assertSame(failure, assertThrows(BangumiResourceGoneException.class, () -> service.execute(task, item)));
+        assertEquals(CollectionSyncItemStatus.APPLY_PENDING, item.getStatus());
+        assertNull(item.getErrorCode());
+    }
+
+    @Test void unavailableDetailDuringConflictResolutionClosesTheItem() {
+        item.setStatus(CollectionSyncItemStatus.CONFLICT);
+        when(client.getSubject(42, "token"))
+                .thenThrow(new BangumiResourceGoneException(410, "subject unavailable", null));
+
+        service.resolve(10L, 1L, 2L, 0L, 3);
+
+        assertEquals(CollectionSyncItemStatus.DONE, item.getStatus());
+        assertEquals(CollectionSyncFailurePolicy.SUBJECT_GONE, item.getErrorCode());
+        verify(tasks).summarize(task);
+        verify(client, never()).updateCollection(anyString(), anyInt(), any());
     }
 
     @Test void resolvingConflictAfterLocalCancelEndsItemInsteadOfReActivatingIt() {

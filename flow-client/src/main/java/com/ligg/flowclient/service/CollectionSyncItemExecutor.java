@@ -5,6 +5,7 @@ import tools.jackson.databind.ObjectMapper;
 import com.ligg.api.bangumiapi.BangumiClient;
 import com.ligg.common.entity.UserBgmCollectionEntity;
 import com.ligg.common.entity.UserOauthEntity;
+import com.ligg.common.exception.BangumiResourceGoneException;
 import com.ligg.common.thirdparty.bangumi.request.UpdateCollectionBody;
 import com.ligg.common.thirdparty.bangumi.response.SubjectDetailDto;
 import com.ligg.common.thirdparty.bangumi.response.UserCollectionsDto;
@@ -19,6 +20,7 @@ import com.ligg.common.statuenum.CollectionSyncOperation;
 import com.ligg.common.statuenum.CollectionRemoteSyncStatus;
 import com.ligg.common.entity.CollectionSyncTaskEntity;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -31,6 +33,7 @@ import java.util.Objects;
  */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class CollectionSyncItemExecutor {
     private final CollectionSyncTaskService tasks;
     private final CollectionSyncTaskMapper taskMapper;
@@ -99,7 +102,11 @@ public class CollectionSyncItemExecutor {
                     tasks.summarize(task);
                     return null;
                 }
-                var remote = read(task, item);
+                var remote = readOrSkip(task, item);
+                if (remote == null) {
+                    tasks.summarize(task);
+                    return null;
+                }
                 if (local == null || !Objects.equals(local.getVersion(), item.getLocalVersion())
                         || same(fields(remote), writer.readPayload(item.getRemoteSnapshot()))) {
                     conflict(item, local, remote);
@@ -146,7 +153,8 @@ public class CollectionSyncItemExecutor {
             boolean prepared = item.getDesiredPayload() != null;
             boolean useScan = !prepared && CollectionSyncItemStatus.PLANNED == item.getStatus()
                     && item.getScanSnapshot() != null;
-            var remote = useScan ? scanned(item) : read(task, item);
+            var remote = useScan ? scanned(item) : readOrSkip(task, item);
+            if (!useScan && remote == null) return null;
             if (useScan && remote.getInterest() == null) {
                 if (local == null) {
                     // 远端没有收藏信息可供导入；不要自行创建收藏分类，也不要请求条目详情。
@@ -157,7 +165,8 @@ public class CollectionSyncItemExecutor {
                     return null;
                 }
                 // 本地收藏可能需要上传；写入远端前先校验实时远端状态。
-                remote = read(task, item);
+                remote = readOrSkip(task, item);
+                if (remote == null) return null;
                 useScan = false;
             }
             var current = fields(remote);
@@ -183,7 +192,8 @@ public class CollectionSyncItemExecutor {
                 target = desired(local, remote, null);
                 if (useScan && !matches(target, current)) {
                     // 只有可能写入远端的条目才需要重新请求详情。
-                    var latest = read(task, item);
+                    var latest = readOrSkip(task, item);
+                    if (latest == null) return null;
                     var latestFields = fields(latest);
                     if (!matches(target, latestFields) && same(current, latestFields)) {
                         conflict(item, local, latest);
@@ -208,7 +218,8 @@ public class CollectionSyncItemExecutor {
                     client.updateCollection(token, item.getSubjectId(), target);
                     return null;
                 });
-                remote = read(task, item);
+                remote = readOrSkip(task, item);
+                if (remote == null) return null;
                 if (!matches(target, fields(remote))) {
                     conflict(item, local, remote);
                     return null;
@@ -220,11 +231,34 @@ public class CollectionSyncItemExecutor {
         });
     }
 
-    private SubjectDetailDto read(CollectionSyncTaskEntity task, CollectionSyncConflictEntity item) {
+    /** 条目详情返回 404/410 时收尾为已跳过，并返回 null。 */
+    private SubjectDetailDto readOrSkip(CollectionSyncTaskEntity task, CollectionSyncConflictEntity item) {
         UserOauthEntity oauth = tasks.requireBinding(task);
-        var remote = oauthExecutor.execute(oauth, token -> client.getSubject(item.getSubjectId(), token));
+        var remote = oauthExecutor.execute(oauth, token -> {
+            try {
+                var detail = client.getSubject(item.getSubjectId(), token);
+                if (detail == null) throw new IllegalStateException("Bangumi 条目响应不完整或大类不符");
+                return detail;
+            } catch (BangumiResourceGoneException e) {
+                if (e.getStatusCode() != 404 && e.getStatusCode() != 410) throw e;
+                return null;
+            }
+        });
         tasks.requireBinding(task);
-        if (remote == null || remote.getId() == null || !Objects.equals(remote.getId(), item.getSubjectId())
+        if (remote == null) {
+            // 仅收尾任务明细，保留本地收藏及其待同步字段。
+            item.setStatus(CollectionSyncItemStatus.DONE);
+            item.setOperation(CollectionSyncOperation.UNCHANGED);
+            item.setErrorCode(CollectionSyncFailurePolicy.SUBJECT_GONE);
+            item.setDesiredPayload(null);
+            item.setNextRetryAt(null);
+            item.setResolvedAt(LocalDateTime.now());
+            save(item);
+            log.info("收藏同步跳过不可用条目 taskId={} itemId={} subjectId={}",
+                    task.getId(), item.getId(), item.getSubjectId());
+            return null;
+        }
+        if (remote.getId() == null || !Objects.equals(remote.getId(), item.getSubjectId())
                 || !Objects.equals(remote.getType(), task.getSubjectType()))
             throw new IllegalStateException("Bangumi 条目响应不完整或大类不符");
         if (remote.getInterest() != null && (remote.getInterest().getType() == null
@@ -337,6 +371,8 @@ public class CollectionSyncItemExecutor {
                 .set(CollectionSyncConflictEntity::getDesiredPayload, item.getDesiredPayload())
                 .set(CollectionSyncConflictEntity::getOperation, item.getOperation())
                 .set(CollectionSyncConflictEntity::getErrorCode, item.getErrorCode())
+                .set(CollectionSyncFailurePolicy.SUBJECT_GONE.equals(item.getErrorCode()),
+                        CollectionSyncConflictEntity::getNextRetryAt, item.getNextRetryAt())
                 .set(CollectionSyncConflictEntity::getResolvedAt, item.getResolvedAt()));
     }
 
