@@ -45,7 +45,7 @@ import java.util.concurrent.TimeoutException;
 @NullMarked
 public class BangumiClientImpl implements BangumiClient {
 
-    private static final Duration COLLECTION_WRITE_INTERVAL = Duration.ofSeconds(1);
+    private static final Duration COLLECTION_WRITE_INTERVAL = Duration.ofSeconds(5);
     private static final Duration COLLECTION_WRITE_COOLDOWN = Duration.ofSeconds(60);
 
     private final Duration requestTimeout;
@@ -349,7 +349,6 @@ public class BangumiClientImpl implements BangumiClient {
             throw new BangumiCollectionWriteDeferredException(Instant.now().plusSeconds(1), e);
         }
         log.info("更新条目收藏 subjectId={}", subjectId);
-        nextCollectionWriteNanos = System.nanoTime() + COLLECTION_WRITE_INTERVAL.toNanos();
         try {
             blockBangumi(bangumiNextClient.put()
                     .uri(BangumiNextApiPath.P1_COLLECTION_SUBJECTS + '/' + subjectId)
@@ -365,6 +364,8 @@ public class BangumiClientImpl implements BangumiClient {
             collectionWriteRetryAt = retryAt(response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER));
             log.warn("Bangumi 收藏写入进入冷却 retryAt={}", collectionWriteRetryAt);
             throw new BangumiCollectionWriteDeferredException(collectionWriteRetryAt, e);
+        } finally {
+            nextCollectionWriteNanos = System.nanoTime() + COLLECTION_WRITE_INTERVAL.toNanos();
         }
     }
 
